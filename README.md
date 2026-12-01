@@ -76,13 +76,13 @@ Media arrives from another service as a read-only mount — `/mnt/nextexplorer`,
 
 Five models: three of Jellyfin's own files, the package's state, and the shared API key.
 
-| File                                         | Format | Modelled                  | Written by                                       |
-| -------------------------------------------- | ------ | ------------------------- | ------------------------------------------------ |
-| `/config/config/network.xml`                 | XML    | Yes — `FileHelper.xml`    | Every start                                      |
-| `/config/root/default/<library>/options.xml` | XML    | Yes — `FileHelper.xml`    | Every start, for each existing library           |
-| `/config/config.json`                        | JSON   | Yes — `FileHelper.json`   | Every init, and the Plugins action               |
+| File                                         | Format | Modelled                  | Written by                                                                |
+| -------------------------------------------- | ------ | ------------------------- | ------------------------------------------------------------------------- |
+| `/config/config/network.xml`                 | XML    | Yes — `FileHelper.xml`    | Every start                                                               |
+| `/config/root/default/<library>/options.xml` | XML    | Yes — `FileHelper.xml`    | Every start, for each existing library                                    |
+| `/config/config.json`                        | JSON   | Yes — `FileHelper.json`   | Every init, and the Plugins action                                        |
 | `store.json`                                 | JSON   | Yes — `FileHelper.json`   | The Select Media Sources action, API-key init, and shared-volume mounting |
-| `public/api-key`                             | Text   | Yes — `FileHelper.string` | Every init, from `store.json`                    |
+| `public/api-key`                             | Text   | Yes — `FileHelper.string` | Every init, from `store.json`                                             |
 
 ### network.xml
 
@@ -169,8 +169,8 @@ Toggles the two client plugins the package manages.
 
 One task, raised at install, and it blocks the service until you clear it.
 
-| Task                 | Severity   | Raised when                                | Cleared when    |
-| -------------------- | ---------- | ------------------------------------------ | --------------- |
+| Task                 | Severity   | Raised when                                   | Cleared when                                |
+| -------------------- | ---------- | --------------------------------------------- | ------------------------------------------- |
 | Select Media Sources | `critical` | No selected source and no shared-volume grant | A source is selected or a volume is granted |
 
 `critical` because a Jellyfin with no library mounted has nothing to do, and `main` will not start without one. It is cleared while any shared volume is granted, and raised again at the next init if the last grant is revoked with no source selected.

@@ -4,18 +4,16 @@ import { sdk } from '../sdk'
 
 const librariesDir = 'root/default'
 
-const mediaPathSchema = z.looseObject({
-  Path: z.string().catch(''),
-})
-
-const pathInfosSchema = z.looseObject({
-  MediaPathInfo: z.array(mediaPathSchema).catch([]),
-})
-
 // The media mounts are read-only, and Jellyfin saves subtitles only beside the media while this is true.
 const libraryOptionsSchema = z.looseObject({
   SaveSubtitlesWithMedia: z.literal('false').catch('false'),
-  PathInfos: pathInfosSchema.optional().catch(undefined),
+})
+
+// Read-only: in the write schema, its defaults would rewrite Jellyfin's PathInfos.
+const pathInfosSchema = z.object({
+  PathInfos: z.object({
+    MediaPathInfo: z.array(z.object({ Path: z.string() })),
+  }),
 })
 
 const shape = z.looseObject({
@@ -54,12 +52,21 @@ export async function libraryPaths(): Promise<string[]> {
   for (const library of await libraryNames()) {
     const dir = sdk.volumes.config.subpath(`${librariesDir}/${library}`)
     const mediaPaths = await libraryOptionsXml(library)
-      .read((options) => options.LibraryOptions.PathInfos?.MediaPathInfo)
+      .read(
+        (options) =>
+          pathInfosSchema.safeParse(options.LibraryOptions).data?.PathInfos
+            .MediaPathInfo,
+      )
       .once()
     paths.push(...(mediaPaths ?? []).map((info) => info.Path))
     for (const entry of await readdir(dir).catch(() => []))
       if (entry.endsWith('.mblink'))
-        paths.push(await readFile(`${dir}/${entry}`, 'utf8').catch(() => ''))
+        paths.push(
+          (await readFile(`${dir}/${entry}`, 'utf8').catch(() => '')).replace(
+            /\r?\n$/,
+            '',
+          ),
+        )
   }
   return paths.filter(Boolean)
 }
