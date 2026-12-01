@@ -6,12 +6,19 @@ import { rename } from 'fs/promises'
 import {
   libraryNames,
   libraryOptionsXml,
+  libraryPaths,
 } from './fileModels/libraryOptions.xml'
 import { networkXml } from './fileModels/network.xml'
 import { store } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
-import { apiKeyName, stdoutLines } from './utils'
+import {
+  apiKeyName,
+  formerVolumeNames,
+  SharedVolume,
+  sharedVolumePath,
+  stdoutLines,
+} from './utils'
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting Jellyfin!'))
@@ -57,11 +64,14 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const mediaSources = stored?.mediaSources
   const apiKey = stored?.apiKey
 
-  if (!mediaSources?.length) {
+  // Granting, revoking, renaming or changing a shared volume re-runs main.
+  const granted = await sdk.getSharedVolumes(effects).const()
+
+  if (!mediaSources?.length && !granted.length) {
     throw new Error(i18n('No media sources'))
   }
 
-  if (mediaSources.includes('nextexplorer')) {
+  if (mediaSources?.includes('nextexplorer')) {
     mounts = mounts.mountDependency<typeof nextexplorerManifest>({
       dependencyId: 'nextexplorer',
       volumeId: 'data',
@@ -71,7 +81,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
   }
 
-  if (mediaSources.includes('filebrowser')) {
+  if (mediaSources?.includes('filebrowser')) {
     mounts = mounts.mountDependency<typeof filebrowserManifest>({
       dependencyId: 'filebrowser',
       volumeId: 'data',
@@ -81,7 +91,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
   }
 
-  if (mediaSources.includes('nextcloud')) {
+  if (mediaSources?.includes('nextcloud')) {
     mounts = mounts.mountDependency<typeof nextcloudManifest>({
       dependencyId: 'nextcloud',
       volumeId: 'nextcloud',
@@ -98,36 +108,130 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'jellyfin-sub',
   )
 
+  // Every granted shared volume is mounted under its name, read-only or
+  // writable as granted, and under each former name a library still uses.
+  // Read once: main writes these itself and must not restart over it.
+  const names = await store
+    .read((s) => ({
+      known: s.sharedVolumeNames,
+      former: s.sharedVolumeFormerNames,
+    }))
+    .once()
+  const formerNames = formerVolumeNames(
+    granted,
+    names?.known ?? {},
+    names?.former ?? {},
+    await libraryPaths(),
+  )
+  const sharedVolumes: SharedVolume[] = []
+  for (const { id, name, readonly } of granted) {
+    let mounted = true
+    for (const mountName of [name, ...(formerNames[id] ?? [])]) {
+      const outcome = await subcontainer.tryMountSharedVolume({
+        id,
+        mountpoint: sharedVolumePath(mountName),
+        readonly,
+      })
+      mounted &&= outcome.kind === 'mounted'
+    }
+    sharedVolumes.push({
+      id,
+      name,
+      mounted,
+      formerNames: formerNames[id] ?? [],
+    })
+  }
+  const knownNames = Object.fromEntries(granted.map((v) => [v.id, v.name]))
+  if (
+    JSON.stringify(knownNames) !== JSON.stringify(names?.known ?? {}) ||
+    JSON.stringify(formerNames) !== JSON.stringify(names?.former ?? {})
+  ) {
+    await store.update(effects, (s) =>
+      s
+        ? {
+            ...s,
+            sharedVolumeNames: knownNames,
+            sharedVolumeFormerNames: formerNames,
+          }
+        : null,
+    )
+  }
+
+  // Decided when the volumes were mounted, so it is checked once. A volume
+  // still mounted under an older name is listed with it.
+  const volumeNames = (mounted: boolean) =>
+    sharedVolumes
+      .filter((v) => v.mounted === mounted)
+      .map((v) =>
+        v.formerNames.length
+          ? `${v.name} (${v.formerNames.join(', ')})`
+          : v.name,
+      )
+      .join(', ')
+
   let startupComplete = false
 
-  const daemons = sdk.Daemons.of(effects).addDaemon('primary', {
-    subcontainer,
-    exec: {
-      // The SDK calls fn on every respawn, so a restarted Jellyfin is not ready until it logs startup again.
-      fn: async () => {
-        startupComplete = false
-        return {
-          command: sdk.useEntrypoint(),
-          onStdout: stdoutLines((line) => {
-            if (line.includes('Main: Startup complete')) startupComplete = true
-          }),
-        }
+  const daemons = sdk.Daemons.of(effects)
+    .addDaemon('primary', {
+      subcontainer,
+      exec: {
+        // The SDK calls fn on every respawn, so a restarted Jellyfin is not ready until it logs startup again.
+        fn: async () => {
+          startupComplete = false
+          return {
+            command: sdk.useEntrypoint(),
+            onStdout: stdoutLines((line) => {
+              if (line.includes('Main: Startup complete'))
+                startupComplete = true
+            }),
+          }
+        },
       },
-    },
-    // Jellyfin binds before startup completes; readiness follows the startup log.
-    ready: {
-      gracePeriod: 42000,
-      display: i18n('Server and Web UI'),
-      fn: () =>
-        startupComplete
-          ? { result: 'success', message: i18n('Server and web UI are ready') }
-          : {
-              result: 'failure',
-              message: i18n('Server or web UI unreachable'),
+      // Jellyfin binds before startup completes; readiness follows the startup log.
+      ready: {
+        gracePeriod: 42000,
+        display: i18n('Server and Web UI'),
+        fn: () =>
+          startupComplete
+            ? {
+                result: 'success',
+                message: i18n('Server and web UI are ready'),
+              }
+            : {
+                result: 'failure',
+                message: i18n('Server or web UI unreachable'),
+              },
+      },
+      requires: [],
+    })
+    .addHealthCheck('shared-volumes', () =>
+      sharedVolumes.length
+        ? {
+            ready: {
+              display: i18n('Shared Volumes'),
+              gracePeriod: 0,
+              trigger: async function* () {
+                yield
+              },
+              fn: () =>
+                volumeNames(false)
+                  ? {
+                      result: 'failure' as const,
+                      message: i18n('Not available: ${names}', {
+                        names: volumeNames(false),
+                      }),
+                    }
+                  : {
+                      result: 'success' as const,
+                      message: i18n('Available under /mnt/volumes: ${names}', {
+                        names: volumeNames(true),
+                      }),
+                    },
             },
-    },
-    requires: [],
-  })
+            requires: [],
+          }
+        : null,
+    )
 
   if (!apiKey) return daemons
 

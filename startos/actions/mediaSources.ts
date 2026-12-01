@@ -16,7 +16,7 @@ export const inputSpec = InputSpec.of({
       nextcloud: i18n('Nextcloud'),
     },
     default: ['nextexplorer'],
-    minLength: 1,
+    minLength: null,
   }),
 })
 
@@ -28,7 +28,7 @@ export const mediaSources = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Select Media Sources'),
     description: i18n(
-      'Choose which services Jellyfin reads media from. Each one is mounted read-only, and changing the selection restarts Jellyfin.',
+      'Choose which services Jellyfin reads media from. Each one is mounted read-only, and changing the selection restarts Jellyfin. Shared volumes are not chosen here: give Jellyfin access to one in StartOS and it appears under /mnt/volumes.',
     ),
     warning: null,
     allowedStatuses: 'any',

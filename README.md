@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Jellyfin](https://github.com/jellyfin/jellyfin) is a media server. This package does not store media of its own: it mounts another service's files read-only, so the library lives wherever you already keep it.
+[Jellyfin](https://github.com/jellyfin/jellyfin) is a media server. This package does not store media of its own: it mounts a StartOS shared volume, or another service's files read-only, so the library lives wherever you already keep it.
 
 - **Upstream repo:** <https://github.com/jellyfin/jellyfin>
 - **Wrapper repo:** <https://github.com/Start9Labs/jellyfin-startos>
@@ -68,17 +68,21 @@ A `config/migrations.xml` left behind on a dataset whose library database has al
 
 Media arrives from another service as a read-only mount — `/mnt/nextexplorer`, `/mnt/filebrowser`, `/mnt/nextcloud/data` (Nextcloud's user files, not its configuration), or any combination — chosen in [Select Media Sources](#actions).
 
+**Every shared volume granted to Jellyfin is mounted at `/mnt/volumes/<volume name>`**, read-only or writable as the grant says. Nothing is chosen in an action: the grant is the switch, and granting, changing, renaming or revoking one restarts the service. qBittorrent, Sonarr, Radarr, Lidarr and Bazarr mount the same volume at the same path. A volume that is offline at start is skipped, and the service runs without it.
+
+**A renamed volume stays mounted under its old name too, for as long as a library points there.** Jellyfin derives every item's id from its path, so moving a library to the new path makes Jellyfin add everything again under new ids: playlists break, and anything it could not identify loses its watched state. Keeping the old path working avoids all of that. `store.json` remembers each volume's last name and its former names; on each start a former name is dropped once no library's `options.xml` or `.mblink` uses it, when its volume is revoked, or when a granted volume now has that name. The new name is mounted as well, so new libraries can use it.
+
 ## File Models
 
 Five models: three of Jellyfin's own files, the package's state, and the shared API key.
 
-| File                                         | Format | Modelled                | Written by                             |
-| -------------------------------------------- | ------ | ----------------------- | -------------------------------------- |
-| `/config/config/network.xml`                 | XML    | Yes — `FileHelper.xml`  | Every start                            |
-| `/config/root/default/<library>/options.xml` | XML    | Yes — `FileHelper.xml`  | Every start, for each existing library |
-| `/config/config.json`                        | JSON   | Yes — `FileHelper.json` | Every init, and the Plugins action     |
-| `store.json`                                 | JSON   | Yes — `FileHelper.json` | The Select Media Sources action and API-key init |
-| `public/api-key`                             | Text   | Yes — `FileHelper.string` | Every init, from `store.json`         |
+| File                                         | Format | Modelled                  | Written by                                       |
+| -------------------------------------------- | ------ | ------------------------- | ------------------------------------------------ |
+| `/config/config/network.xml`                 | XML    | Yes — `FileHelper.xml`    | Every start                                      |
+| `/config/root/default/<library>/options.xml` | XML    | Yes — `FileHelper.xml`    | Every start, for each existing library           |
+| `/config/config.json`                        | JSON   | Yes — `FileHelper.json`   | Every init, and the Plugins action               |
+| `store.json`                                 | JSON   | Yes — `FileHelper.json`   | The Select Media Sources action and API-key init |
+| `public/api-key`                             | Text   | Yes — `FileHelper.string` | Every init, from `store.json`                    |
 
 ### network.xml
 
@@ -102,7 +106,7 @@ The web client's configuration is stored at `/config/config.json` and mounted re
 
 ### store.json
 
-`mediaSources`, which services are mounted in, and `apiKey`, the [shared API key](#shared-api-key). It lives on its own volume, away from Jellyfin's data. `mediaSources` drives both the mount set and the dependency set.
+`mediaSources`, which services are mounted in, and `apiKey`, the [shared API key](#shared-api-key). It lives on its own volume, away from Jellyfin's data. `mediaSources` drives both the mount set and the dependency set. `sharedVolumeNames` maps each granted shared volume's id to the name it was last mounted under, and `sharedVolumeFormerNames` to the older names still mounted for existing libraries.
 
 ## Dependencies
 
@@ -116,7 +120,7 @@ All three are optional, and at least one must be selected for the service to run
 
 Only the volume is needed, so none of them has to be running for Jellyfin to start and read it. NextExplorer's volume root holds one directory per drive, so a library path there starts with the drive name — `/mnt/nextexplorer/Files/Movies` for the default drive.
 
-The mounts are `readonly: true`, so Jellyfin cannot modify or delete anything in your library — it reads, transcodes into its own cache, and writes metadata to its own volume.
+The mounts are `readonly: true`, so Jellyfin cannot modify or delete anything in your library — it reads, transcodes into its own cache, and writes metadata to its own volume. A shared volume is the one exception: it is writable when you grant it read/write, which lets Jellyfin delete media and save artwork or metadata beside it if you turn those features on.
 
 ## Network Access and Interfaces
 
@@ -136,9 +140,9 @@ After each start, once Jellyfin is ready, the `register-api-key` oneshot inserts
 
 ## Installation and First-Run Flow
 
-Install raises a `critical` task straight away: **Jellyfin will not start until a media source is selected**, because there would be nothing for it to serve. `main` refuses to run with none.
+Install raises a `critical` task straight away: **Jellyfin will not start until a media source is selected or a shared volume is granted**, because there would be nothing for it to serve. `main` refuses to run with neither. Granting a volume clears the task without running it.
 
-Once a source is chosen and the mount appears, the rest is Jellyfin's own first-run wizard — create the administrator, then add libraries pointing at paths under `/mnt/nextexplorer/<drive>`, `/mnt/filebrowser` or `/mnt/nextcloud/data/<user>/files`.
+Once a source is chosen and the mount appears, the rest is Jellyfin's own first-run wizard — create the administrator, then add libraries pointing at paths under `/mnt/volumes/<volume name>`, `/mnt/nextexplorer/<drive>`, `/mnt/filebrowser` or `/mnt/nextcloud/data/<user>/files`.
 
 ## Actions
 
@@ -146,7 +150,7 @@ Two actions, both user-facing.
 
 ### Select Media Sources
 
-Chooses which services are mounted in as media libraries. At least one must be selected.
+Chooses which services are mounted in as media libraries. It may be left empty when a shared volume is granted; shared volumes are not listed here.
 
 - **What it changes:** `mediaSources` in `store.json`, and through it the package's mount set and dependency set.
 - **Cost:** seconds, then a restart — mounts can only change when the container is recreated.
@@ -169,7 +173,7 @@ One task, raised at install, and it blocks the service until you clear it.
 | -------------------- | ---------- | ------------------------------------------ | --------------- |
 | Select Media Sources | `critical` | At init, while no media source is selected | The action runs |
 
-`critical` because a Jellyfin with no library mounted has nothing to do, and `main` will not start without one.
+`critical` because a Jellyfin with no library mounted has nothing to do, and `main` will not start without one. It is cleared while any shared volume is granted, and raised again at the next init if the last grant is revoked with no source selected.
 
 ## Health Checks
 
@@ -180,6 +184,8 @@ One check, and it reads Jellyfin's own startup log rather than probing the port.
 | `primary` "Server and Web UI" | Watches the daemon's output for Jellyfin's startup-complete line | 42 seconds   |
 
 Jellyfin binds its port well before it is ready to serve, so a port check would report healthy during a startup that can take most of a minute. Watching for the line it prints when it is genuinely up avoids that.
+
+**Shared Volumes** exists only while a shared volume is granted. It is decided once, when the volumes are mounted: success lists the volumes under `/mnt/volumes`, with any former names still mounted in brackets, and failure names the ones that were offline. It gates nothing; restart Jellyfin once an offline volume is back.
 
 One consequence worth knowing: the check tracks that line **within the current run**, so it reports a failure until the line appears, not a "starting" state — the grace period is what keeps a normal boot from looking like a fault.
 
@@ -193,13 +199,17 @@ Three volumes are copied wholesale — `sdk.Backups.ofVolumes('startos', 'cache'
 
 ## Limitations and Differences
 
-1. **Jellyfin stores no media of its own.** A media source must be selected, and the service will not start without one.
-2. **Media mounts are read-only.** Jellyfin cannot rename, move, or delete anything in your library, and subtitles it saves are kept in its own metadata rather than beside the media.
-3. **Changing the media source restarts the service**, because a container's mounts are fixed for its lifetime.
+1. **Jellyfin stores no media of its own.** A media source must be selected or a shared volume granted, and the service will not start with neither.
+2. **Media mounts are read-only, except a shared volume granted read/write.** Otherwise Jellyfin cannot rename, move, or delete anything in your library. Subtitles it saves are kept in its own metadata rather than beside the media, on a writable volume too.
+3. **Changing the media source restarts the service**, because a container's mounts are fixed for its lifetime. So does granting, changing or revoking a shared volume.
 4. **Only two plugins are managed here.** Anything else is installed and configured inside Jellyfin.
 5. **A `StartOS` API key always exists** in Jellyfin, and a revoked one is restored at the next start.
 6. **The bundled SQLite library is replaced** with an older upstream build, so the server runs on CPUs without SSE4.1. This is a temporary workaround for an upstream issue.
 7. **No riscv64 build.** x86_64 and aarch64 only.
+8. **Libraries keep a renamed volume's old path.** They go on working, and the library settings go on showing the old name. Pointing a library at the new path by hand makes Jellyfin add its items again as new.
+9. **Reusing a renamed volume's old name for another volume takes the path away** from libraries still using it; they then see the other volume's files.
+10. **A renamed shared volume is picked up at the next start.** StartOS 0.4.3 does not restart the service on a rename, so restart Jellyfin after renaming a volume to mount the new name.
+11. **Shared volumes need StartOS 0.4.3 or later**, which this package requires.
 
 ---
 
@@ -219,6 +229,7 @@ volumes:
   startos: host side (store.json)
   public: api-key, read by dependents
   main: unused (retained for the migration)
+shared_volumes: /mnt/volumes/<volume name> # every granted volume, read-only or writable as granted; former names stay mounted while a library uses them
 file_models:
   - /config/config/network.xml
   - /config/root/default/<library>/options.xml # SaveSubtitlesWithMedia forced false
@@ -241,4 +252,5 @@ tasks:
   - { action: media-sources, severity: critical }
 health_checks:
   - primary # displayed "Server and Web UI"; reads the startup log, not the port
+  - shared-volumes # displayed "Shared Volumes"; only while a shared volume is granted
 ```

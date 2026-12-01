@@ -3,6 +3,51 @@ export const uiPort = 8096
 export const uiHostId = 'main'
 export const apiKeyName = 'StartOS'
 
+// Where a shared volume appears inside Jellyfin. The path carries the volume's
+// name, so renaming a volume in StartOS moves it.
+export const sharedVolumePath = (name: string) => `/mnt/volumes/${name}`
+export type SharedVolume = {
+  id: string
+  name: string
+  mounted: boolean
+  // Names the volume used to have that are still mounted for existing libraries.
+  formerNames: string[]
+}
+
+/**
+ * The former names each granted volume keeps mounted. Jellyfin identifies every
+ * item by its path, so a library cannot be moved to a renamed volume's new path
+ * without Jellyfin adding everything again under new ids: playlists break, and
+ * what it could not identify loses its watched state. The old path is kept
+ * working instead, for as long as a library points at it.
+ *
+ * A former name is dropped once no library uses it, when its volume is revoked,
+ * or when a granted volume now has that name, which then owns the path.
+ */
+export function formerVolumeNames(
+  grants: { id: string; name: string }[],
+  known: Record<string, string>,
+  former: Record<string, string[]>,
+  libraryPaths: string[],
+): Record<string, string[]> {
+  const current = new Set(grants.map((v) => v.name))
+  const used = (name: string) =>
+    libraryPaths.some(
+      (path) =>
+        path === sharedVolumePath(name) ||
+        path.startsWith(`${sharedVolumePath(name)}/`),
+    )
+  return Object.fromEntries(
+    grants
+      .map(({ id, name }) => {
+        const names = new Set(former[id] ?? [])
+        if (known[id] && known[id] !== name) names.add(known[id])
+        return [id, [...names].filter((n) => !current.has(n) && used(n))]
+      })
+      .filter(([, names]) => names.length),
+  )
+}
+
 const ANSI_SGR = /\x1b\[[0-9;]*m/g
 const MAX_PARTIAL_LINE = 64 * 1024
 

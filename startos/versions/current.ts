@@ -1,18 +1,18 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '12.4:6',
+  version: '12.4:7',
   releaseNotes: {
     en_US:
-      'Publishes an API key that other services on this server, such as Unmanic, use to ask Jellyfin to rescan its libraries. It appears in Jellyfin’s API Keys list as “StartOS”.',
+      'Jellyfin can read media from StartOS shared volumes. Give Jellyfin access to a volume in StartOS and it appears inside Jellyfin under /mnt/volumes, by name, ready to add as a library; no file manager is needed. If you rename a volume, your existing libraries keep working. Requires StartOS 0.4.3 or later.',
     es_ES:
-      'Publica una clave de API que otros servicios de este servidor, como Unmanic, usan para pedir a Jellyfin que vuelva a escanear sus bibliotecas. Aparece en la lista de claves de API de Jellyfin como «StartOS».',
+      'Jellyfin puede leer medios de los volúmenes compartidos de StartOS. Dale acceso a Jellyfin a un volumen en StartOS y aparecerá dentro de Jellyfin en /mnt/volumes, con su nombre, listo para añadirlo como biblioteca; no hace falta un gestor de archivos. Si cambias el nombre de un volumen, tus bibliotecas existentes siguen funcionando. Requiere StartOS 0.4.3 o posterior.',
     de_DE:
-      'Veröffentlicht einen API-Schlüssel, mit dem andere Dienste auf diesem Server, etwa Unmanic, Jellyfin zum erneuten Scannen seiner Bibliotheken auffordern. Er erscheint in Jellyfins Liste der API-Schlüssel als „StartOS“.',
+      'Jellyfin kann Medien von geteilten StartOS-Volumes lesen. Geben Sie Jellyfin in StartOS Zugriff auf ein Volume, dann erscheint es in Jellyfin unter /mnt/volumes mit seinem Namen und kann als Bibliothek hinzugefügt werden; ein Dateimanager ist nicht nötig. Wenn Sie ein Volume umbenennen, funktionieren Ihre vorhandenen Bibliotheken weiter. Erfordert StartOS 0.4.3 oder neuer.',
     pl_PL:
-      'Udostępnia klucz API, którego inne usługi na tym serwerze, takie jak Unmanic, używają, aby poprosić Jellyfin o ponowne przeskanowanie bibliotek. Pojawia się na liście kluczy API Jellyfin jako „StartOS”.',
+      'Jellyfin może odczytywać multimedia z woluminów współdzielonych StartOS. Przyznaj Jellyfin dostęp do woluminu w StartOS, a pojawi się on w Jellyfin w /mnt/volumes pod swoją nazwą, gotowy do dodania jako biblioteka; menedżer plików nie jest potrzebny. Jeśli zmienisz nazwę woluminu, istniejące biblioteki działają dalej. Wymaga StartOS 0.4.3 lub nowszego.',
     fr_FR:
-      'Publie une clé d’API que d’autres services de ce serveur, comme Unmanic, utilisent pour demander à Jellyfin de réanalyser ses bibliothèques. Elle apparaît dans la liste des clés d’API de Jellyfin sous le nom « StartOS ».',
+      'Jellyfin peut lire les médias des volumes partagés de StartOS. Donnez à Jellyfin l’accès à un volume dans StartOS et il apparaît dans Jellyfin sous /mnt/volumes, sous son nom, prêt à être ajouté comme bibliothèque ; aucun gestionnaire de fichiers n’est nécessaire. Si vous renommez un volume, vos bibliothèques existantes continuent de fonctionner. Nécessite StartOS 0.4.3 ou ultérieur.',
   },
   migrations: {},
 })
