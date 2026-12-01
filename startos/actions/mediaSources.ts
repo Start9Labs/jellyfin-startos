@@ -1,6 +1,7 @@
 import { store } from '../fileModels/store.json'
 import { sdk } from '../sdk'
 import { i18n } from '../i18n'
+import { hasMediaSources } from '../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -46,6 +47,15 @@ export const mediaSources = sdk.Action.withInput(
   }),
 
   // the execution function
-  async ({ effects, input }) =>
-    store.merge(effects, { mediaSources: input.mediaSources }),
+  async ({ effects, input }) => {
+    const grants = await sdk.getSharedVolumes(effects).once()
+    if (!hasMediaSources(input.mediaSources, grants)) {
+      throw new Error(
+        i18n(
+          'Select where Jellyfin media are stored, or give Jellyfin access to a shared volume',
+        ),
+      )
+    }
+    await store.merge(effects, { mediaSources: input.mediaSources })
+  },
 )

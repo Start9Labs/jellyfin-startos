@@ -81,7 +81,7 @@ Five models: three of Jellyfin's own files, the package's state, and the shared 
 | `/config/config/network.xml`                 | XML    | Yes — `FileHelper.xml`    | Every start                                      |
 | `/config/root/default/<library>/options.xml` | XML    | Yes — `FileHelper.xml`    | Every start, for each existing library           |
 | `/config/config.json`                        | JSON   | Yes — `FileHelper.json`   | Every init, and the Plugins action               |
-| `store.json`                                 | JSON   | Yes — `FileHelper.json`   | The Select Media Sources action and API-key init |
+| `store.json`                                 | JSON   | Yes — `FileHelper.json`   | The Select Media Sources action, API-key init, and shared-volume mounting |
 | `public/api-key`                             | Text   | Yes — `FileHelper.string` | Every init, from `store.json`                    |
 
 ### network.xml
@@ -98,7 +98,7 @@ Jellyfin keeps each library's settings in `/config/root/default/<library>/option
 
 **Enforced, on every start:** `SaveSubtitlesWithMedia` is set to `false`. With it on, Jellyfin saves an uploaded or downloaded subtitle only beside the video, and the read-only media mount turns that into an HTTP 500. With it off, subtitles go to Jellyfin's metadata under `/config/metadata`. A library added or switched back to "Save subtitles into media folders" while Jellyfin runs fails the same way until the next start.
 
-Nothing else in the file is modelled.
+`PathInfos` is read to retain mounts under names still used by libraries. Path text, including trailing whitespace, is preserved. Other settings round-trip untouched.
 
 ### config.json
 
@@ -110,7 +110,7 @@ The web client's configuration is stored at `/config/config.json` and mounted re
 
 ## Dependencies
 
-All three are optional, and at least one must be selected for the service to run. NextExplorer is the default.
+All three are optional. At least one must be selected unless a shared volume is granted. NextExplorer is the default.
 
 | Dependency          | Kind     | Health checks | Mount                                              | Why                   |
 | ------------------- | -------- | ------------- | -------------------------------------------------- | --------------------- |
@@ -171,13 +171,13 @@ One task, raised at install, and it blocks the service until you clear it.
 
 | Task                 | Severity   | Raised when                                | Cleared when    |
 | -------------------- | ---------- | ------------------------------------------ | --------------- |
-| Select Media Sources | `critical` | At init, while no media source is selected | The action runs |
+| Select Media Sources | `critical` | No selected source and no shared-volume grant | A source is selected or a volume is granted |
 
 `critical` because a Jellyfin with no library mounted has nothing to do, and `main` will not start without one. It is cleared while any shared volume is granted, and raised again at the next init if the last grant is revoked with no source selected.
 
 ## Health Checks
 
-One check, and it reads Jellyfin's own startup log rather than probing the port.
+The server-readiness check reads Jellyfin's own startup log rather than probing the port.
 
 | Check                         | Method                                                           | Grace Period |
 | ----------------------------- | ---------------------------------------------------------------- | ------------ |
@@ -194,8 +194,8 @@ One consequence worth knowing: the check tracks that line **within the current r
 Three volumes are copied wholesale — `sdk.Backups.ofVolumes('startos', 'cache', 'config')`. No dump step and nothing excluded.
 
 - **Included:** Jellyfin's database with accounts, libraries, watch state and metadata; the transcode cache; and the package state, including the media-source selection and shared API key.
-- **Not included:** the `public` volume, which init rewrites from `store.json`; and the media itself, which belongs to NextExplorer, FileBrowser Quantum or Nextcloud and is covered by that service's backup.
-- **Restore:** complete. The selected source must be installed for the service to start with its mount, and library paths resolve as before because the mount points are fixed.
+- **Not included:** the `public` volume, which init rewrites from `store.json`; and the media itself. Back up dependency media with its source service and shared volumes separately in StartOS.
+- **Restore:** reinstall selected source services or regrant the original shared volumes. A separately restored shared volume has a new ID; the old volume's former-name aliases are not transferred to it.
 
 ## Limitations and Differences
 
@@ -208,7 +208,7 @@ Three volumes are copied wholesale — `sdk.Backups.ofVolumes('startos', 'cache'
 7. **No riscv64 build.** x86_64 and aarch64 only.
 8. **Libraries keep a renamed volume's old path.** They go on working, and the library settings go on showing the old name. Pointing a library at the new path by hand makes Jellyfin add its items again as new.
 9. **Reusing a renamed volume's old name for another volume takes the path away** from libraries still using it; they then see the other volume's files.
-10. **A renamed shared volume is picked up at the next start.** StartOS 0.4.3 does not restart the service on a rename, so restart Jellyfin after renaming a volume to mount the new name.
+10. **A renamed shared volume is picked up at the next start.** If StartOS has not already restarted Jellyfin after a rename, restart it to mount the new name.
 11. **Shared volumes need StartOS 0.4.3 or later**, which this package requires.
 
 ---

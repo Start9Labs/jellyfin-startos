@@ -4,9 +4,18 @@ import { sdk } from '../sdk'
 
 const librariesDir = 'root/default'
 
+const mediaPathSchema = z.looseObject({
+  Path: z.string().catch(''),
+})
+
+const pathInfosSchema = z.looseObject({
+  MediaPathInfo: z.array(mediaPathSchema).catch([]),
+})
+
 // The media mounts are read-only, and Jellyfin saves subtitles only beside the media while this is true.
 const libraryOptionsSchema = z.looseObject({
   SaveSubtitlesWithMedia: z.literal('false').catch('false'),
+  PathInfos: pathInfosSchema.optional().catch(undefined),
 })
 
 const shape = z.looseObject({
@@ -27,6 +36,12 @@ export const libraryOptionsXml = (library: string) =>
         ignoreAttributes: false,
         ignoreDeclaration: true,
         parseTagValue: false,
+        // Whitespace is part of a library path.
+        trimValues: false,
+        tagValueProcessor: (_name, value, _path, _hasAttributes, isLeaf) =>
+          isLeaf ? value : value.trim(),
+        isArray: (_name, path) =>
+          path === 'LibraryOptions.PathInfos.MediaPathInfo',
       },
       builder: { ignoreAttributes: false, format: true },
     },
@@ -38,23 +53,16 @@ export async function libraryPaths(): Promise<string[]> {
   const paths: string[] = []
   for (const library of await libraryNames()) {
     const dir = sdk.volumes.config.subpath(`${librariesDir}/${library}`)
-    const options = await readFile(`${dir}/options.xml`, 'utf8').catch(() => '')
-    for (const [, path] of options.matchAll(/<Path>([^<]*)<\/Path>/g))
-      paths.push(unescapeXml(path))
+    const mediaPaths = await libraryOptionsXml(library)
+      .read((options) => options.LibraryOptions.PathInfos?.MediaPathInfo)
+      .once()
+    paths.push(...(mediaPaths ?? []).map((info) => info.Path))
     for (const entry of await readdir(dir).catch(() => []))
       if (entry.endsWith('.mblink'))
         paths.push(await readFile(`${dir}/${entry}`, 'utf8').catch(() => ''))
   }
-  return paths.map((path) => path.trim()).filter(Boolean)
+  return paths.filter(Boolean)
 }
-
-const unescapeXml = (text: string) =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
 
 export async function libraryNames() {
   const entries = await readdir(sdk.volumes.config.subpath(librariesDir), {

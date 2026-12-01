@@ -15,6 +15,7 @@ import { sdk } from './sdk'
 import {
   apiKeyName,
   formerVolumeNames,
+  hasMediaSources,
   SharedVolume,
   sharedVolumePath,
   stdoutLines,
@@ -67,7 +68,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // Granting, revoking, renaming or changing a shared volume re-runs main.
   const granted = await sdk.getSharedVolumes(effects).const()
 
-  if (!mediaSources?.length && !granted.length) {
+  if (!hasMediaSources(mediaSources, granted)) {
     throw new Error(i18n('No media sources'))
   }
 

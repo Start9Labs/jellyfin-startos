@@ -1,7 +1,16 @@
+import type { T } from '@start9labs/start-sdk'
 import { StringDecoder } from 'string_decoder'
 export const uiPort = 8096
 export const uiHostId = 'main'
 export const apiKeyName = 'StartOS'
+
+// Granted storage satisfies setup even while its source is offline.
+export function hasMediaSources(
+  sources: readonly string[] | null | undefined,
+  grants: readonly T.GrantedSharedVolume[],
+): boolean {
+  return Boolean(sources?.length || grants.length)
+}
 
 // Where a shared volume appears inside Jellyfin. The path carries the volume's
 // name, so renaming a volume in StartOS moves it.

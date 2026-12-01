@@ -44,7 +44,7 @@ Jellyfin creates an API key named **StartOS** and shares it with services on thi
 
 ## Limitations
 
-- **No arbitrary media paths.** Jellyfin can only read media from NextExplorer, FileBrowser Quantum and/or Nextcloud on StartOS — not from arbitrary host directories.
+- **No arbitrary media paths.** Jellyfin reads media from shared volumes granted to it, NextExplorer, FileBrowser Quantum and/or Nextcloud on StartOS — not from arbitrary host directories.
 - **Read or read/write is your choice on a shared volume.** With **Read**, Jellyfin can only play what is there. With **Read/write**, a Jellyfin user you allow to delete media deletes the real files, for every service that uses the volume, and Jellyfin can save artwork beside your media if you turn that on.
 - **Renaming a shared volume does not disturb your libraries.** Restart Jellyfin after renaming. Existing libraries keep working and keep showing the old name in their settings; the volume also appears under its new name for libraries you add later. Leave existing libraries as they are: pointing one at the new name makes Jellyfin add everything in it again, which breaks playlists and can lose watched status. Don't give the old name to a different volume while a library still uses it.
 - **If a shared volume is offline** — an unplugged drive, a network share that is down — Jellyfin keeps running and the **Shared Volumes** health check names what is missing. Restart Jellyfin when it is back.
