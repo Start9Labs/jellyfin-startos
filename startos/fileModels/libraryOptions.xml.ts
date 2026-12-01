@@ -59,14 +59,10 @@ export async function libraryPaths(): Promise<string[]> {
       )
       .once()
     paths.push(...(mediaPaths ?? []).map((info) => info.Path))
+    // Jellyfin writes .mblink targets verbatim, without a line terminator.
     for (const entry of await readdir(dir).catch(() => []))
       if (entry.endsWith('.mblink'))
-        paths.push(
-          (await readFile(`${dir}/${entry}`, 'utf8').catch(() => '')).replace(
-            /\r?\n$/,
-            '',
-          ),
-        )
+        paths.push(await readFile(`${dir}/${entry}`, 'utf8').catch(() => ''))
   }
   return paths.filter(Boolean)
 }
