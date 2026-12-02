@@ -1,7 +1,13 @@
 import { VersionInfo, IMPOSSIBLE, YAML } from '@start9labs/start-sdk'
 import { readFile, rm } from 'fs/promises'
-import { configJson, defaultPlugins } from '../fileModels/config.json'
+import {
+  defaultPlugins,
+  legacyConfigJson,
+  legacyConfigJsonSubpath,
+} from '../fileModels/config.json'
 import { store, type StoreType } from '../fileModels/store.json'
+import { sdk } from '../sdk'
+import { assertNoSymlink } from '../utils'
 
 export const v_10_11_11_0 = VersionInfo.of({
   version: '10.11.11:0',
@@ -39,7 +45,8 @@ export const v_10_11_11_0 = VersionInfo.of({
         if (configYaml.chromecast) plugins.push('chromecastPlayer/plugin')
         if (configYaml.trailers) plugins.push('youtubePlayer/plugin')
 
-        await configJson.merge(effects, { plugins })
+        await assertNoSymlink(sdk.volumes.config.path, legacyConfigJsonSubpath)
+        await legacyConfigJson.merge(effects, { plugins })
 
         await rm('/media/startos/volumes/main/start9', {
           recursive: true,

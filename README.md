@@ -56,13 +56,15 @@ Five volumes are declared, four of which are in use — and none of them holds m
 
 | Volume    | Mount Point                                    | Purpose                                              |
 | --------- | ---------------------------------------------- | ---------------------------------------------------- |
-| `config`  | `/config`; web `config.json` mounted read-only | Jellyfin's configuration, its database, and metadata |
+| `config`  | `/config`                                      | Jellyfin's configuration, its database, and metadata |
 | `cache`   | `/cache`                                       | Transcoding and image cache                          |
-| `startos` | — (host side)                                  | `store.json`; never mounted into the container       |
+| `startos` | `config.json` only, read-only                  | `store.json` and the web client's `config.json`      |
 | `public`  | — (read by dependent services)                 | `api-key`, the [shared API key](#shared-api-key)     |
 | `main`    | — (unused)                                     | Retained only for the migration path                 |
 
-The web-client configuration is stored at `/config/config.json` and bind-mounted read-only over Jellyfin's bundled `/jellyfin/jellyfin-web/config.json`. StartOS can update the backing file, but Jellyfin cannot overwrite it.
+The web-client configuration is stored as `config.json` on the `startos` volume and bind-mounted read-only over Jellyfin's bundled `/jellyfin/jellyfin-web/config.json`. StartOS can update the backing file, but Jellyfin cannot overwrite it. Nothing else on the `startos` volume is mounted.
+
+StartOS edits a file on the `config` volume (`network.xml`, `options.xml`, `migrations.xml`) only when no component of its path is a symbolic link; otherwise the service refuses to start.
 
 A `config/migrations.xml` left behind on a dataset whose library database has already been migrated (no `data/library.db`) is renamed to `migrations.xml.backup` before each start. Jellyfin refuses to boot with one present, and the rename is what it does itself after a successful conversion.
 
@@ -76,7 +78,7 @@ Five models: three of Jellyfin's own files, the package's state, and the shared 
 | -------------------------------------------- | ------ | ----------------------- | -------------------------------------- |
 | `/config/config/network.xml`                 | XML    | Yes — `FileHelper.xml`  | Every start                            |
 | `/config/root/default/<library>/options.xml` | XML    | Yes — `FileHelper.xml`  | Every start, for each existing library |
-| `/config/config.json`                        | JSON   | Yes — `FileHelper.json` | Every init, and the Plugins action     |
+| `startos/config.json`                        | JSON   | Yes — `FileHelper.json` | Every init, and the Plugins action     |
 | `store.json`                                 | JSON   | Yes — `FileHelper.json` | The Select Media Sources action and API-key init |
 | `public/api-key`                             | Text   | Yes — `FileHelper.string` | Every init, from `store.json`         |
 
@@ -84,7 +86,10 @@ Five models: three of Jellyfin's own files, the package's state, and the shared 
 
 Jellyfin reads this file at `/config/config/network.xml`.
 
-**Enforced, on every start:** `KnownProxies` is pinned to the StartOS bridge address. Jellyfin sits behind a reverse proxy and needs to trust it to see the real client address; a hand edit is replaced at the next start.
+**Enforced, on every start:**
+
+- `KnownProxies` is pinned to the StartOS bridge address. Jellyfin sits behind a reverse proxy and needs to trust it to see the real client address; a hand edit is replaced at the next start.
+- `LocalNetworkSubnets` always ends with `!10.0.3.0/24` and `!fd00:3::/64`, the StartOS container bridge. Any subnets you add are kept. With no positive entry Jellyfin treats the private ranges as the LAN, so real LAN clients stay local, while Tor visitors (whose address is the Tor service's bridge IP) and other services on the server count as remote. Jellyfin's remote-access settings therefore apply to them; turning **Allow remote connections** off also blocks dependent services such as Unmanic.
 
 Nothing else in the file is modelled, so the rest of Jellyfin's network settings round-trip untouched.
 
@@ -98,7 +103,7 @@ Nothing else in the file is modelled.
 
 ### config.json
 
-The web client's configuration is stored at `/config/config.json` and mounted read-only over `/jellyfin/jellyfin-web/config.json`. The Plugins action updates the backing file, and an open web client picks up the change when reloaded. `plugins` adds and removes only the two managed entries, leaving the rest of the list alone. Themes, menu links, and the server list are defaulted only if absent.
+The web client's configuration is stored at `config.json` on the `startos` volume and mounted read-only over `/jellyfin/jellyfin-web/config.json`. The Plugins action updates the backing file, and an open web client picks up the change when reloaded. `plugins` adds and removes only the two managed entries, leaving the rest of the list alone. Themes, menu links, and the server list are defaulted only if absent.
 
 ### store.json
 
@@ -138,11 +143,13 @@ After each start, once Jellyfin is ready, the `register-api-key` oneshot inserts
 
 Install raises a `critical` task straight away: **Jellyfin will not start until a media source is selected**, because there would be nothing for it to serve. `main` refuses to run with none.
 
-Once a source is chosen and the mount appears, the rest is Jellyfin's own first-run wizard — create the administrator, then add libraries pointing at paths under `/mnt/nextexplorer/<drive>`, `/mnt/filebrowser` or `/mnt/nextcloud/data/<user>/files`.
+Init completes Jellyfin's first-run wizard itself whenever `config/system.xml` does not show `IsStartupWizardCompleted` true: it sets `LocalNetworkAddresses` to `127.0.0.1` in `network.xml`, runs Jellyfin in a temporary `jellyfin-setup` subcontainer, calls `GET /Startup/User`, `POST /Startup/User` (name `admin`, a random 32-character password that is not stored) and `POST /Startup/Complete` over loopback, stops it, and clears `LocalNetworkAddresses`. The wizard is never reachable from the network. Init refuses a symbolic link in the `config/system.xml` path rather than treating the wizard as complete. Upstream's defaults for server name, language and metadata country are kept. If the first user already had a password, it is left as is and the wizard is just closed. A server whose wizard was already completed is not touched.
+
+When init created `admin`, it raises an `important` **Reset Password** task. Running it while Jellyfin is up gives the administrator a password. Then sign in and add libraries pointing at paths under `/mnt/nextexplorer/<drive>`, `/mnt/filebrowser` or `/mnt/nextcloud/data/<user>/files` (Dashboard → Libraries).
 
 ## Actions
 
-Two actions, both user-facing.
+Three actions, all user-facing.
 
 ### Select Media Sources
 
@@ -152,6 +159,15 @@ Chooses which services are mounted in as media libraries. At least one must be s
 - **Cost:** seconds, then a restart — mounts can only change when the container is recreated.
 - **Repeat safety:** safe to re-run; the form is pre-filled and replaces the selection wholesale.
 - **What happens next:** the storage appears at a fixed path. Nothing becomes a library until you point one at a folder under it in Jellyfin's own settings.
+
+### Reset Password
+
+Sets a new random password for one Jellyfin user and shows it.
+
+- **Input:** the user, picked from Jellyfin's user list (`admin` preselected when it exists).
+- **What it changes:** calls `POST /Users/Password?userId=<id>` over loopback with the [shared API key](#shared-api-key), which Jellyfin treats as an administrator. Jellyfin revokes that user's sessions on every device.
+- **Requires:** Jellyfin running, with the API key registered (seconds after start); otherwise it fails with "Jellyfin is not ready yet".
+- **Repeat safety:** each run replaces the password again.
 
 ### Plugins
 
@@ -163,11 +179,10 @@ Toggles the two client plugins the package manages.
 
 ## Tasks
 
-One task, raised at install, and it blocks the service until you clear it.
-
-| Task                 | Severity   | Raised when                                | Cleared when    |
-| -------------------- | ---------- | ------------------------------------------ | --------------- |
-| Select Media Sources | `critical` | At init, while no media source is selected | The action runs |
+| Task                 | Severity    | Raised when                                 | Cleared when    |
+| -------------------- | ----------- | ------------------------------------------- | --------------- |
+| Select Media Sources | `critical`  | At init, while no media source is selected  | The action runs |
+| Reset Password       | `important` | When init creates the `admin` account       | The action runs |
 
 `critical` because a Jellyfin with no library mounted has nothing to do, and `main` will not start without one.
 
@@ -216,13 +231,13 @@ subcontainers:
 volumes:
   config: /config
   cache: /cache
-  startos: host side (store.json)
+  startos: store.json; config.json mounted read-only
   public: api-key, read by dependents
   main: unused (retained for the migration)
 file_models:
   - /config/config/network.xml
   - /config/root/default/<library>/options.xml # SaveSubtitlesWithMedia forced false
-  - /config/config.json # mounted read-only at /jellyfin/jellyfin-web/config.json
+  - startos/config.json # mounted read-only at /jellyfin/jellyfin-web/config.json
   - store.json
   - public/api-key
 startos_managed_env_vars: []
@@ -237,8 +252,10 @@ shared_with_dependents:
 actions:
   - media-sources
   - plugins
+  - reset-password # only while running
 tasks:
   - { action: media-sources, severity: critical }
+  - { action: reset-password, severity: important } # when init created admin
 health_checks:
   - primary # displayed "Server and Web UI"; reads the startup log, not the port
 ```

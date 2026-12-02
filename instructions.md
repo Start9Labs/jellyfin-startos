@@ -15,18 +15,20 @@ Jellyfin posts a critical **Select Media Sources** task after install. You can't
 
 1. Install **NextExplorer** (recommended), **FileBrowser Quantum** or **Nextcloud**, in any combination, and upload your media there.
 2. Run the **Select Media Sources** task and tick the source(s) you uploaded media to. At least one must be selected.
-3. Start Jellyfin and open the **Web UI** interface. Complete the upstream first-run wizard (create the admin user, set preferences).
-4. In the wizard's library step, point each library at the read-only mount for the source you selected: `/mnt/nextexplorer/Files` (or another NextExplorer drive by name), `/mnt/filebrowser`, or `/mnt/nextcloud/data/<user>/files`.
+3. Start Jellyfin, then run the **Reset Password** task. It shows the password for the administrator account, `admin`, which StartOS created for you.
+4. Open the **Web UI** interface and sign in as `admin` with that password.
+5. In **Dashboard → Libraries**, add a library for each folder of media, pointing it at the read-only mount for the source you selected: `/mnt/nextexplorer/Files` (or another NextExplorer drive by name), `/mnt/filebrowser`, or `/mnt/nextcloud/data/<user>/files`.
 
 ## Using Jellyfin
 
 ### Web UI
 
-The **Web UI** interface is the Jellyfin web client. After the first-run wizard it becomes your day-to-day server admin and playback surface — users, libraries, playback settings, transcoding, plugin management, and remote access all live there. Point your Jellyfin client apps at the same address.
+The **Web UI** interface is the Jellyfin web client. It is your day-to-day server admin and playback surface — users, libraries, playback settings, transcoding, plugin management, and remote access all live there. Point your Jellyfin client apps at the same address.
 
 ### Actions
 
 - **Select Media Sources** — change which of NextExplorer, FileBrowser Quantum and Nextcloud Jellyfin reads from. Changing sources updates Jellyfin's dependencies; if you remove a source, also remove or repoint any Jellyfin libraries that referenced its mount point.
+- **Reset Password** — set a new random password for any Jellyfin user, such as `admin`, and show it. The user is signed out on every device. Jellyfin must be running.
 - **Plugins** — toggle the bundled **Chromecast** (cast to a Chromecast from Chromium-based browsers) and **YouTube Trailers** (play trailers hosted on YouTube in an embedded player, which connects your browser to YouTube) plugins. Reload the web client for a change to take effect. All other plugins are managed inside the Jellyfin Web UI's plugin catalog.
 
 ### Connecting other services
@@ -35,6 +37,7 @@ Jellyfin creates an API key named **StartOS** and shares it with services on thi
 
 ## Limitations
 
+- **Tor and other services count as remote.** Connections over Tor and from other services on this server are not treated as local-network connections, so Jellyfin's remote-access settings apply to them. If you turn off **Allow remote connections**, services such as Unmanic can no longer reach Jellyfin.
 - **No arbitrary media paths.** Jellyfin can only read media from NextExplorer, FileBrowser Quantum and/or Nextcloud on StartOS — not from arbitrary host directories.
 - **Media is read-only.** Jellyfin cannot modify or delete files in `/mnt/nextexplorer`, `/mnt/filebrowser` or `/mnt/nextcloud/data`; manage your media in the source service. Subtitles you upload or download in Jellyfin are kept in Jellyfin's own data instead of beside the video, so StartOS turns off each library's **Save subtitles into media folders** option when Jellyfin starts. If you add a library or turn that option back on, restart Jellyfin before adding subtitles to it.
 - **No hardware transcoding.** GPU acceleration is not available; transcoding is CPU-only.

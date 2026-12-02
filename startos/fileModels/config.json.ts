@@ -46,8 +46,15 @@ const shape = z.looseObject({
 
 export const configJson = FileHelper.json(
   {
-    base: sdk.volumes.config,
+    base: sdk.volumes.startos,
     subpath: '/config.json',
   },
   shape,
 )
+
+// Where 12.4:6 and earlier kept it; only migrations touch this.
+export const legacyConfigJsonSubpath = 'config.json'
+export const legacyConfigJson = configJson.withPath({
+  base: sdk.volumes.config,
+  subpath: legacyConfigJsonSubpath,
+})

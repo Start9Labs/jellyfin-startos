@@ -1,18 +1,53 @@
 import { VersionInfo } from '@start9labs/start-sdk'
+import { lstat, readFile, rm } from 'fs/promises'
+import {
+  configJson,
+  legacyConfigJson,
+  legacyConfigJsonSubpath,
+} from '../fileModels/config.json'
+import { sdk } from '../sdk'
+import { assertNoSymlink } from '../utils'
 
 export const current = VersionInfo.of({
-  version: '12.4:6',
+  version: '12.4:7',
   releaseNotes: {
     en_US:
-      'Publishes an API key that other services on this server, such as Unmanic, use to ask Jellyfin to rescan its libraries. It appears in Jellyfin’s API Keys list as “StartOS”.',
+      'New installs create the Jellyfin administrator account, named “admin”, automatically; the new Reset Password action sets its password, or that of any other Jellyfin user, and shows it. Jellyfin no longer counts connections over Tor or from other services on this server as local-network connections.',
     es_ES:
-      'Publica una clave de API que otros servicios de este servidor, como Unmanic, usan para pedir a Jellyfin que vuelva a escanear sus bibliotecas. Aparece en la lista de claves de API de Jellyfin como «StartOS».',
+      'Las nuevas instalaciones crean automáticamente la cuenta de administrador de Jellyfin, llamada «admin»; la nueva acción Restablecer contraseña establece su contraseña, o la de cualquier otro usuario de Jellyfin, y la muestra. Jellyfin ya no considera conexiones de la red local las que llegan por Tor o desde otros servicios de este servidor.',
     de_DE:
-      'Veröffentlicht einen API-Schlüssel, mit dem andere Dienste auf diesem Server, etwa Unmanic, Jellyfin zum erneuten Scannen seiner Bibliotheken auffordern. Er erscheint in Jellyfins Liste der API-Schlüssel als „StartOS“.',
+      'Neuinstallationen legen das Jellyfin-Administratorkonto namens „admin“ automatisch an; die neue Aktion „Passwort zurücksetzen“ setzt sein Passwort oder das jedes anderen Jellyfin-Benutzers und zeigt es an. Jellyfin wertet Verbindungen über Tor oder von anderen Diensten auf diesem Server nicht mehr als Verbindungen aus dem lokalen Netzwerk.',
     pl_PL:
-      'Udostępnia klucz API, którego inne usługi na tym serwerze, takie jak Unmanic, używają, aby poprosić Jellyfin o ponowne przeskanowanie bibliotek. Pojawia się na liście kluczy API Jellyfin jako „StartOS”.',
+      'Nowe instalacje automatycznie tworzą konto administratora Jellyfin o nazwie „admin”; nowa akcja Resetuj hasło ustawia jego hasło lub hasło dowolnego innego użytkownika Jellyfin i je wyświetla. Jellyfin nie traktuje już połączeń przez Tor ani z innych usług na tym serwerze jako połączeń z sieci lokalnej.',
     fr_FR:
-      'Publie une clé d’API que d’autres services de ce serveur, comme Unmanic, utilisent pour demander à Jellyfin de réanalyser ses bibliothèques. Elle apparaît dans la liste des clés d’API de Jellyfin sous le nom « StartOS ».',
+      'Les nouvelles installations créent automatiquement le compte administrateur de Jellyfin, nommé « admin » ; la nouvelle action Réinitialiser le mot de passe définit son mot de passe, ou celui de tout autre utilisateur de Jellyfin, et l’affiche. Jellyfin ne considère plus les connexions via Tor ou depuis d’autres services de ce serveur comme des connexions du réseau local.',
   },
-  migrations: {},
+  migrations: {
+    up: async ({ effects }) => {
+      if (await configJson.read().once()) return
+      const legacy = sdk.volumes.config.subpath(legacyConfigJsonSubpath)
+      const stat = await lstat(legacy).catch((e: NodeJS.ErrnoException) => {
+        if (e.code === 'ENOENT') return null
+        throw e
+      })
+      if (!stat?.isFile()) return
+      const data = await readFile(legacy, 'utf-8').then((raw) => {
+        try {
+          return JSON.parse(raw)
+        } catch {
+          return null
+        }
+      })
+      if (data && typeof data === 'object')
+        await configJson.merge(effects, data)
+      await rm(legacy)
+    },
+    down: async ({ effects }) => {
+      const data = await configJson.read().once()
+      if (!data) return
+      await assertNoSymlink(sdk.volumes.config.path, legacyConfigJsonSubpath)
+      await legacyConfigJson.write(effects, data)
+      await rm(sdk.volumes.startos.subpath('config.json'))
+    },
+  },
 })

@@ -22,6 +22,19 @@ const dict = {
   'Select where Jellyfin media are stored': 18,
   NextExplorer: 19,
   "- NextExplorer: mounted at /mnt/nextexplorer, one folder per drive, such as /mnt/nextexplorer/Files\n- FileBrowser Quantum: mounted at /mnt/filebrowser\n- Nextcloud: each user's files are in /mnt/nextcloud/data/{username}/files": 20,
+  'Creating the Jellyfin administrator': 21,
+  'Set a password for the Jellyfin administrator': 22,
+  'Reset Password': 23,
+  'Generate a new random password for a Jellyfin user, such as the administrator created at install.': 24,
+  "Replaces the user's current password and signs them out on every device.": 25,
+  User: 26,
+  'The Jellyfin user whose password is replaced.': 27,
+  'Jellyfin is not ready yet. Try again in a minute.': 28,
+  'No such Jellyfin user': 29,
+  'Password Reset': 30,
+  'Sign in to Jellyfin with these credentials.': 31,
+  Username: 32,
+  Password: 33,
 } as const
 
 export type I18nKey = keyof typeof dict
