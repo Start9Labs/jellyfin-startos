@@ -1,8 +1,11 @@
 import { FileHelper, z } from '@start9labs/start-sdk'
 import { readdir, readFile } from 'fs/promises'
 import { sdk } from '../sdk'
+import { assertNoSymlink } from '../utils'
 
 const librariesDir = 'root/default'
+export const libraryOptionsSubpath = (library: string) =>
+  `${librariesDir}/${library}/options.xml`
 
 // The media mounts are read-only, and Jellyfin saves subtitles only beside the media while this is true.
 const libraryOptionsSchema = z.looseObject({
@@ -26,7 +29,7 @@ export const libraryOptionsXml = (library: string) =>
   FileHelper.xml(
     {
       base: sdk.volumes.config,
-      subpath: `${librariesDir}/${library}/options.xml`,
+      subpath: libraryOptionsSubpath(library),
     },
     shape,
     {
@@ -68,6 +71,7 @@ export async function libraryPaths(): Promise<string[]> {
 }
 
 export async function libraryNames() {
+  await assertNoSymlink(sdk.volumes.config.path, librariesDir)
   const entries = await readdir(sdk.volumes.config.subpath(librariesDir), {
     withFileTypes: true,
   }).catch((e: NodeJS.ErrnoException) => {

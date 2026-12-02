@@ -1,6 +1,11 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 import { rm } from 'fs/promises'
-import { configJson } from '../fileModels/config.json'
+import {
+  legacyConfigJson,
+  legacyConfigJsonSubpath,
+} from '../fileModels/config.json'
+import { sdk } from '../sdk'
+import { assertNoSymlink } from '../utils'
 
 export const v_12_0_0 = VersionInfo.of({
   version: '12.0:0',
@@ -63,7 +68,10 @@ export const v_12_0_0 = VersionInfo.of({
   },
   migrations: {
     up: async ({ effects }) => {
-      const plugins = await configJson.read((config) => config.plugins).once()
+      await assertNoSymlink(sdk.volumes.config.path, legacyConfigJsonSubpath)
+      const plugins = await legacyConfigJson
+        .read((config) => config.plugins)
+        .once()
 
       if (plugins !== null) {
         const nextPlugins = new Set(plugins)
@@ -72,7 +80,9 @@ export const v_12_0_0 = VersionInfo.of({
         nextPlugins.add('chromecastPlayer/plugin')
         nextPlugins.add('youtubePlayer/plugin')
         nextPlugins.add('stillWatching/plugin')
-        await configJson.merge(effects, { plugins: Array.from(nextPlugins) })
+        await legacyConfigJson.merge(effects, {
+          plugins: Array.from(nextPlugins),
+        })
       }
 
       await rm('/media/startos/volumes/config/network.xml', { force: true })

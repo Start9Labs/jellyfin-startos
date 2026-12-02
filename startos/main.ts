@@ -5,15 +5,17 @@ import { existsSync } from 'fs'
 import { rename } from 'fs/promises'
 import {
   libraryNames,
+  libraryOptionsSubpath,
   libraryOptionsXml,
   libraryPaths,
 } from './fileModels/libraryOptions.xml'
-import { networkXml } from './fileModels/network.xml'
+import { networkXml, networkXmlSubpath } from './fileModels/network.xml'
 import { store } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   apiKeyName,
+  assertNoSymlink,
   formerVolumeNames,
   hasMediaSources,
   SharedVolume,
@@ -24,12 +26,16 @@ import {
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting Jellyfin!'))
 
+  const configRoot = sdk.volumes.config.path
+  await assertNoSymlink(configRoot, networkXmlSubpath)
   await networkXml.merge(effects, {})
   for (const library of await libraryNames()) {
+    await assertNoSymlink(configRoot, libraryOptionsSubpath(library))
     await libraryOptionsXml(library).merge(effects, {})
   }
 
   // Past the library.db migration, a leftover migrations.xml crash-loops Jellyfin: jellyfin/jellyfin#15388
+  await assertNoSymlink(configRoot, 'config/migrations.xml')
   const migrationsXml = sdk.volumes.config.subpath('config/migrations.xml')
   if (
     existsSync(migrationsXml) &&
@@ -52,7 +58,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       readonly: false,
     })
     .mountVolume({
-      volumeId: 'config',
+      volumeId: 'startos',
       subpath: 'config.json',
       mountpoint: '/jellyfin/jellyfin-web/config.json',
       readonly: true,
