@@ -1,6 +1,6 @@
 import type { T } from '@start9labs/start-sdk'
 import { lstat } from 'fs/promises'
-import { join } from 'path'
+import { join, posix } from 'path'
 import { StringDecoder } from 'string_decoder'
 export const uiPort = 8096
 export const uiHostId = 'main'
@@ -65,12 +65,14 @@ export function formerVolumeNames(
   libraryPaths: string[],
 ): Record<string, string[]> {
   const current = new Set(grants.map((v) => v.name))
-  const used = (name: string) =>
-    libraryPaths.some(
-      (path) =>
-        path === sharedVolumePath(name) ||
-        path.startsWith(`${sharedVolumePath(name)}/`),
+  // Jellyfin stores paths before POSIX normalization.
+  const resolvedLibraryPaths = libraryPaths.map(posix.normalize)
+  const used = (name: string) => {
+    const mountpoint = sharedVolumePath(name)
+    return resolvedLibraryPaths.some(
+      (path) => path === mountpoint || path.startsWith(`${mountpoint}/`),
     )
+  }
   return Object.fromEntries(
     grants
       .map(({ id, name }) => {
