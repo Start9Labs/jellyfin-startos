@@ -39,6 +39,8 @@ export const v_10_11_11_0 = VersionInfo.of({
       if (configYaml) {
         await store.write(effects, {
           mediaSources: configYaml.mediasources || [],
+          sharedVolumeNames: {},
+          sharedVolumeFormerNames: {},
         })
 
         const plugins = [...defaultPlugins]
