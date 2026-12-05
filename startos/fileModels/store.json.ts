@@ -10,11 +10,9 @@ const shape = z.looseObject({
   mediaSources: z
     .array(z.enum(['nextexplorer', 'filebrowser', 'nextcloud']))
     .catch([]),
-  // Shared volume id to the name it was last mounted under, which is how a
-  // rename is told from a new grant. Replaced whole, never merged.
+  // Last reconciled name per grant, even when its source is offline.
   sharedVolumeNames: z.record(z.string(), z.string()).catch({}),
-  // Shared volume id to the names it used to have and a library still points
-  // at. Each is mounted beside the current name. Replaced whole, never merged.
+  // Former names still referenced by libraries. Replace both maps whole.
   sharedVolumeFormerNames: z.record(z.string(), z.array(z.string())).catch({}),
 })
 

@@ -37,48 +37,43 @@ export function hasMediaSources(
   return Boolean(sources?.length || grants.length)
 }
 
-// Where a shared volume appears inside Jellyfin. The path carries the volume's
-// name, so renaming a volume in StartOS moves it.
-export const sharedVolumePath = (name: string) => `/mnt/volumes/${name}`
-export type SharedVolume = {
-  id: string
-  name: string
-  mounted: boolean
-  // Names the volume used to have that are still mounted for existing libraries.
-  formerNames: string[]
+export const jellyfinWorkingDirectory = '/'
+const sharedVolumePrefix = '/mnt/volumes/'
+export const sharedVolumePath = (name: string) => `${sharedVolumePrefix}${name}`
+
+export function librarySharedVolumeNames(
+  paths: readonly string[],
+): Set<string> {
+  const names = new Set<string>()
+  for (const path of paths) {
+    const resolved = posix.resolve(jellyfinWorkingDirectory, path)
+    if (!resolved.startsWith(sharedVolumePrefix)) continue
+    const [name] = resolved.slice(sharedVolumePrefix.length).split('/', 1)
+    if (name) names.add(name)
+  }
+  return names
 }
 
 /**
- * The former names each granted volume keeps mounted. Jellyfin identifies every
- * item by its path, so a library cannot be moved to a renamed volume's new path
- * without Jellyfin adding everything again under new ids: playlists break, and
- * what it could not identify loses its watched state. The old path is kept
- * working instead, for as long as a library points at it.
- *
- * A former name is dropped once no library uses it, when its volume is revoked,
- * or when a granted volume now has that name, which then owns the path.
+ * Retains former mount names used by libraries to preserve path-derived item IDs.
+ * Current grants own their names; revoked volumes own none.
  */
 export function formerVolumeNames(
   grants: { id: string; name: string }[],
   known: Record<string, string>,
   former: Record<string, string[]>,
-  libraryPaths: string[],
+  libraryMountNames: ReadonlySet<string>,
 ): Record<string, string[]> {
   const current = new Set(grants.map((v) => v.name))
-  // Jellyfin stores paths before POSIX normalization.
-  const resolvedLibraryPaths = libraryPaths.map(posix.normalize)
-  const used = (name: string) => {
-    const mountpoint = sharedVolumePath(name)
-    return resolvedLibraryPaths.some(
-      (path) => path === mountpoint || path.startsWith(`${mountpoint}/`),
-    )
-  }
   return Object.fromEntries(
     grants
       .map(({ id, name }) => {
         const names = new Set(former[id] ?? [])
         if (known[id] && known[id] !== name) names.add(known[id])
-        return [id, [...names].filter((n) => !current.has(n) && used(n))]
+        return [
+          id,
+          [...names].filter((n) => !current.has(n) && libraryMountNames.has(n)),
+        ]
       })
       .filter(([, names]) => names.length),
   )

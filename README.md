@@ -70,7 +70,7 @@ A `config/migrations.xml` left behind on a dataset whose library database has al
 
 Media arrives from another service as a read-only mount — `/mnt/nextexplorer`, `/mnt/filebrowser`, `/mnt/nextcloud/data` (Nextcloud's user files, not its configuration), or any combination — chosen in [Select Media Sources](#actions).
 
-**Every shared volume granted to Jellyfin is mounted at `/mnt/volumes/<volume name>`**, read-only or writable as the grant says. Nothing is chosen in an action: the grant is the switch, and granting, changing, renaming or revoking one restarts the service. qBittorrent, Sonarr, Radarr, Lidarr and Bazarr mount the same volume at the same path. A volume that is offline at start is skipped, and the service runs without it.
+**Every shared volume granted to Jellyfin is mounted at `/mnt/volumes/<volume name>`**, read-only or writable as the grant says. Nothing is chosen in an action: the grant is the switch, and granting, changing, renaming or revoking one restarts the service. qBittorrent, Sonarr, Radarr, Lidarr and Bazarr mount the same volume at the same path.
 
 **A renamed volume stays mounted under its old name too, for as long as a library points there.** Jellyfin derives every item's id from its path, so moving a library to the new path makes Jellyfin add everything again under new ids: playlists break, and anything it could not identify loses its watched state. Keeping the old path working avoids all of that. `store.json` remembers each volume's last name and its former names; on each start a former name is dropped once no library's `options.xml` or `.mblink` uses it, when its volume is revoked, or when a granted volume now has that name. The new name is mounted as well, so new libraries can use it.
 
@@ -111,7 +111,7 @@ The web client's configuration is stored at `config.json` on the `startos` volum
 
 ### store.json
 
-`mediaSources`, which services are mounted in, and `apiKey`, the [shared API key](#shared-api-key). It lives on its own volume, away from Jellyfin's data. `mediaSources` drives both the mount set and the dependency set. `sharedVolumeNames` maps each granted shared volume's id to the name it was last mounted under, and `sharedVolumeFormerNames` to the older names still mounted for existing libraries.
+`mediaSources`, which services are mounted in, and `apiKey`, the [shared API key](#shared-api-key). It lives on its own volume, away from Jellyfin's data. `mediaSources` drives both the mount set and the dependency set. `sharedVolumeNames` records the last name handled for each granted volume ID, even if the volume was unavailable. `sharedVolumeFormerNames` records the older names that existing libraries still reference.
 
 ## Dependencies
 
@@ -200,7 +200,7 @@ The server-readiness check reads Jellyfin's own startup log rather than probing 
 
 Jellyfin binds its port well before it is ready to serve, so a port check would report healthy during a startup that can take most of a minute. Watching for the line it prints when it is genuinely up avoids that.
 
-**Shared Volumes** exists only while a shared volume is granted. It is decided once, when the volumes are mounted: success lists the volumes under `/mnt/volumes`, with any former names still mounted in brackets, and failure names the ones that were offline. It gates nothing; restart Jellyfin once an offline volume is back.
+**Shared Volumes** exists only while a shared volume is granted. It checks once at startup: success lists the names mounted under `/mnt/volumes`, with former names in brackets, and failure lists mount names that could not be mounted. If a library points to one of those mounts, Jellyfin waits rather than scan the library and remove unavailable file-based playlists. An offline mount that no library points to does not block startup. Restart Jellyfin once the volume is back if StartOS has not restarted it automatically.
 
 One consequence worth knowing: the check tracks that line **within the current run**, so it reports a failure until the line appears, not a "starting" state — the grace period is what keeps a normal boot from looking like a fault.
 

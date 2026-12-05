@@ -18,7 +18,8 @@ import {
   assertNoSymlink,
   formerVolumeNames,
   hasMediaSources,
-  SharedVolume,
+  jellyfinWorkingDirectory,
+  librarySharedVolumeNames,
   sharedVolumePath,
   stdoutLines,
 } from './utils'
@@ -115,9 +116,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'jellyfin-sub',
   )
 
-  // Every granted shared volume is mounted under its name, read-only or
-  // writable as granted, and under each former name a library still uses.
-  // Read once: main writes these itself and must not restart over it.
+  const libraryMountNames = librarySharedVolumeNames(await libraryPaths())
+  // Watching alias history would restart main after its own writes.
   const names = await store
     .read((s) => ({
       known: s.sharedVolumeNames,
@@ -128,25 +128,25 @@ export const main = sdk.setupMain(async ({ effects }) => {
     granted,
     names?.known ?? {},
     names?.former ?? {},
-    await libraryPaths(),
+    libraryMountNames,
   )
-  const sharedVolumes: SharedVolume[] = []
+  const available: string[] = []
+  const unavailable: string[] = []
   for (const { id, name, readonly } of granted) {
-    let mounted = true
+    const mounted: string[] = []
     for (const mountName of [name, ...(formerNames[id] ?? [])]) {
       const outcome = await subcontainer.tryMountSharedVolume({
         id,
         mountpoint: sharedVolumePath(mountName),
         readonly,
       })
-      mounted &&= outcome.kind === 'mounted'
+      if (outcome.kind === 'mounted') mounted.push(mountName)
+      else unavailable.push(mountName)
     }
-    sharedVolumes.push({
-      id,
-      name,
-      mounted,
-      formerNames: formerNames[id] ?? [],
-    })
+    const [first, ...others] = mounted
+    if (first) {
+      available.push(others.length ? `${first} (${others.join(', ')})` : first)
+    }
   }
   const knownNames = Object.fromEntries(granted.map((v) => [v.id, v.name]))
   if (
@@ -164,21 +164,39 @@ export const main = sdk.setupMain(async ({ effects }) => {
     )
   }
 
-  // Decided when the volumes were mounted, so it is checked once. A volume
-  // still mounted under an older name is listed with it.
-  const volumeNames = (mounted: boolean) =>
-    sharedVolumes
-      .filter((v) => v.mounted === mounted)
-      .map((v) =>
-        v.formerNames.length
-          ? `${v.name} (${v.formerNames.join(', ')})`
-          : v.name,
-      )
-      .join(', ')
-
+  // Jellyfin scans can delete playlist metadata from an unavailable library.
+  const waitingForLibraryMounts = unavailable.some((name) =>
+    libraryMountNames.has(name),
+  )
   let startupComplete = false
 
   const daemons = sdk.Daemons.of(effects)
+    .addHealthCheck('shared-volumes', () =>
+      granted.length
+        ? {
+            ready: {
+              display: i18n('Shared Volumes'),
+              gracePeriod: 0,
+              trigger: sdk.trigger.onceTrigger,
+              fn: () =>
+                unavailable.length
+                  ? {
+                      result: 'failure' as const,
+                      message: i18n('Not available: ${names}', {
+                        names: unavailable.join(', '),
+                      }),
+                    }
+                  : {
+                      result: 'success' as const,
+                      message: i18n('Available under /mnt/volumes: ${names}', {
+                        names: available.join(', '),
+                      }),
+                    },
+            },
+            requires: [],
+          }
+        : null,
+    )
     .addDaemon('primary', {
       subcontainer,
       exec: {
@@ -187,6 +205,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
           startupComplete = false
           return {
             command: sdk.useEntrypoint(),
+            cwd: jellyfinWorkingDirectory,
             onStdout: stdoutLines((line) => {
               if (line.includes('Main: Startup complete'))
                 startupComplete = true
@@ -209,36 +228,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 message: i18n('Server or web UI unreachable'),
               },
       },
-      requires: [],
+      requires: waitingForLibraryMounts ? ['shared-volumes'] : [],
     })
-    .addHealthCheck('shared-volumes', () =>
-      sharedVolumes.length
-        ? {
-            ready: {
-              display: i18n('Shared Volumes'),
-              gracePeriod: 0,
-              trigger: async function* () {
-                yield
-              },
-              fn: () =>
-                volumeNames(false)
-                  ? {
-                      result: 'failure' as const,
-                      message: i18n('Not available: ${names}', {
-                        names: volumeNames(false),
-                      }),
-                    }
-                  : {
-                      result: 'success' as const,
-                      message: i18n('Available under /mnt/volumes: ${names}', {
-                        names: volumeNames(true),
-                      }),
-                    },
-            },
-            requires: [],
-          }
-        : null,
-    )
 
   if (!apiKey) return daemons
 
