@@ -1,6 +1,7 @@
 import { store } from '../fileModels/store.json'
 import { sdk } from '../sdk'
 import { i18n } from '../i18n'
+import { hasMediaSources } from '../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -16,7 +17,7 @@ export const inputSpec = InputSpec.of({
       nextcloud: i18n('Nextcloud'),
     },
     default: ['nextexplorer'],
-    minLength: 1,
+    minLength: null,
   }),
 })
 
@@ -28,7 +29,7 @@ export const mediaSources = sdk.Action.withInput(
   async ({ effects }) => ({
     name: i18n('Select Media Sources'),
     description: i18n(
-      'Choose which services Jellyfin reads media from. Each one is mounted read-only, and changing the selection restarts Jellyfin.',
+      'Choose which services Jellyfin reads media from. Each one is mounted read-only, and changing the selection restarts Jellyfin. Shared volumes are not chosen here: give Jellyfin access to one in StartOS and it appears under /mnt/volumes.',
     ),
     warning: null,
     allowedStatuses: 'any',
@@ -46,6 +47,15 @@ export const mediaSources = sdk.Action.withInput(
   }),
 
   // the execution function
-  async ({ effects, input }) =>
-    store.merge(effects, { mediaSources: input.mediaSources }),
+  async ({ effects, input }) => {
+    const grants = await sdk.getSharedVolumes(effects).once()
+    if (!hasMediaSources(input.mediaSources, grants)) {
+      throw new Error(
+        i18n(
+          'Select where Jellyfin media are stored, or give Jellyfin access to a shared volume',
+        ),
+      )
+    }
+    await store.merge(effects, { mediaSources: input.mediaSources })
+  },
 )

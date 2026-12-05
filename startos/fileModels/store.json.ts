@@ -10,6 +10,10 @@ const shape = z.looseObject({
   mediaSources: z
     .array(z.enum(['nextexplorer', 'filebrowser', 'nextcloud']))
     .catch([]),
+  // Last reconciled name per grant, even when its source is offline.
+  sharedVolumeNames: z.record(z.string(), z.string()).catch({}),
+  // Former names still referenced by libraries. Replace both maps whole.
+  sharedVolumeFormerNames: z.record(z.string(), z.array(z.string())).catch({}),
 })
 
 export const store = FileHelper.json(
