@@ -73,13 +73,13 @@ export const setupAdmin = sdk.setupOnInit(async (effects, kind, progress) => {
         { imageId: 'jellyfin' },
         sdk.Mounts.of()
           .mountVolume({
-            volumeId: 'config',
+            volume: sdk.volumes.config,
             subpath: null,
             mountpoint: '/config',
             readonly: false,
           })
           .mountVolume({
-            volumeId: 'cache',
+            volume: sdk.volumes.cache,
             subpath: null,
             mountpoint: '/cache',
             readonly: false,

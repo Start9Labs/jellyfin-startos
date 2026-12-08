@@ -47,19 +47,19 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   let mounts = sdk.Mounts.of()
     .mountVolume({
-      volumeId: 'config',
+      volume: sdk.volumes.config,
       subpath: null,
       mountpoint: '/config',
       readonly: false,
     })
     .mountVolume({
-      volumeId: 'cache',
+      volume: sdk.volumes.cache,
       subpath: null,
       mountpoint: '/cache',
       readonly: false,
     })
     .mountVolume({
-      volumeId: 'startos',
+      volume: sdk.volumes.startos,
       subpath: 'config.json',
       mountpoint: '/jellyfin/jellyfin-web/config.json',
       readonly: true,
