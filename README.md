@@ -206,10 +206,10 @@ One consequence worth knowing: the check tracks that line **within the current r
 
 ## Backups and Restore
 
-Three volumes are copied wholesale — `sdk.Backups.ofVolumes('startos', 'cache', 'config')`. No dump step and nothing excluded.
+Backups copy `startos` and `config` without a dump step, skipping `config/log/`. The backup keeps an empty `cache` directory for older package images.
 
-- **Included:** Jellyfin's database with accounts, libraries, watch state and metadata; the transcode cache; and the package state, including the media-source selection and shared API key.
-- **Not included:** the `public` volume, which init rewrites from `store.json`; and the media itself. Back up dependency media with its source service and shared volumes separately in StartOS.
+- **Included:** Jellyfin's database with accounts, libraries, watch state and metadata; and the package state, including the media-source selection and shared API key.
+- **Not included:** the contents of `cache` (transcodes and resized images), log history, the `public` volume (init rewrites it from `store.json`), or the media itself. Jellyfin rebuilds the cache and writes fresh logs. Back up dependency media with its source service and shared volumes separately in StartOS.
 - **Restore:** reinstall selected source services or regrant the original shared volumes. A separately restored shared volume has a new ID; the old volume's former-name aliases are not transferred to it.
 
 ## Limitations and Differences
