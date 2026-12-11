@@ -12,6 +12,7 @@ export const manifest = setupManifest({
   description: i18n.description,
   volumes: ['startos', 'cache', 'config', 'main', 'public'],
   sharedVolumes: true,
+  hardwareAcceleration: true,
   images: {
     jellyfin: {
       source: {

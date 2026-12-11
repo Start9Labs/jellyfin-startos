@@ -50,6 +50,8 @@ The `sqlite3` tool registers the [shared API key](#shared-api-key) in Jellyfin's
 
 The bundled SQLite native library is replaced with the one from an earlier upstream release. The current build uses SSE4.1 instructions and crashes with an illegal-instruction fault on CPUs that lack them — pre-2008 Intel, pre-Bulldozer AMD, the original Atom. The SQLite replacement is a workaround for an open upstream issue and is meant to be removed once that is fixed.
 
+The package requests GPU device access from StartOS. On hosts with a compatible GPU and driver, Jellyfin can use the render device exposed under `/dev/dri` for transcoding. Jellyfin manages the acceleration method and codec settings in **Dashboard → Playback → Transcoding**.
+
 ## Volume and Data Layout
 
 Five volumes are declared, four of which are in use — and none of them holds media.

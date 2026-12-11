@@ -36,6 +36,10 @@ Jellyfin posts a critical **Select Media Sources** task after install. You can't
 
 The **Web UI** interface is the Jellyfin web client. It is your day-to-day server admin and playback surface — users, libraries, playback settings, transcoding, plugin management, and remote access all live there. Point your Jellyfin client apps at the same address.
 
+### Hardware transcoding
+
+On a server with a compatible GPU, open **Dashboard → Playback → Transcoding** and choose the acceleration method for your hardware, such as **Intel Quick Sync (QSV)** or **Video Acceleration API (VA-API)**. If Jellyfin asks for a device, use the render device for your GPU, typically `/dev/dri/renderD128`. Enable decoding only for codecs your GPU supports. On a server without a compatible GPU, choose **None** to transcode on the CPU. [Jellyfin hardware acceleration guide](https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/)
+
 ### Actions
 
 - **Select Media Sources** — change which of NextExplorer, FileBrowser Quantum and Nextcloud Jellyfin reads from. Changing sources updates Jellyfin's dependencies; if you remove a source, also remove or repoint any Jellyfin libraries that referenced its mount point.
@@ -54,4 +58,3 @@ Jellyfin creates an API key named **StartOS** and shares it with services on thi
 - **Renaming a shared volume does not disturb your libraries.** Restart Jellyfin after renaming. Existing libraries keep working and keep showing the old name in their settings; the volume also appears under its new name for libraries you add later. Leave existing libraries as they are: pointing one at the new name makes Jellyfin add everything in it again, which breaks playlists and can lose watched status. Don't give the old name to a different volume while a library still uses it.
 - **If a shared volume is offline**, the **Shared Volumes** health check names what is missing. If an existing library uses that mount, Jellyfin waits to start so a scan does not remove file-based playlists from the library. Restart Jellyfin when the volume is back if StartOS has not already restarted it.
 - **Media is read-only everywhere else.** Jellyfin cannot modify or delete files in `/mnt/nextexplorer`, `/mnt/filebrowser` or `/mnt/nextcloud/data`; manage your media in the source service. Subtitles you upload or download in Jellyfin are kept in Jellyfin's own data instead of beside the video, so StartOS turns off each library's **Save subtitles into media folders** option when Jellyfin starts. If you add a library or turn that option back on, restart Jellyfin before adding subtitles to it.
-- **No hardware transcoding.** GPU acceleration is not available; transcoding is CPU-only.
