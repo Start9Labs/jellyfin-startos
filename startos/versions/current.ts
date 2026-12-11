@@ -1,18 +1,13 @@
 import { VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '12.4:9',
+  version: '12.4:10',
   releaseNotes: {
-    en_US:
-      'On servers with a compatible GPU, hardware transcoding can be enabled in Jellyfin under Dashboard → Playback → Transcoding.',
-    es_ES:
-      'En servidores con una GPU compatible, puedes activar la transcodificación por hardware en el panel de Jellyfin, en Reproducción → Transcodificación.',
-    de_DE:
-      'Auf Servern mit einer kompatiblen GPU lässt sich die Hardware-Transkodierung in Jellyfin in der Verwaltung unter Wiedergabe → Transkodierung aktivieren.',
-    pl_PL:
-      'Na serwerach ze zgodnym GPU można włączyć transkodowanie sprzętowe w panelu Jellyfin w sekcji Odtwarzanie → Transkodowanie.',
-    fr_FR:
-      'Sur les serveurs équipés d’un GPU compatible, le transcodage matériel peut être activé dans Jellyfin, sous Lecture → Transcodage dans le tableau de bord.',
+    en_US: 'Maintenance release with no user-visible changes.',
+    es_ES: 'Versión de mantenimiento sin cambios visibles para el usuario.',
+    de_DE: 'Wartungsversion ohne für Nutzer sichtbare Änderungen.',
+    pl_PL: 'Wydanie konserwacyjne bez zmian widocznych dla użytkownika.',
+    fr_FR: 'Version de maintenance sans changement visible pour l’utilisateur.',
   },
   migrations: {},
 })
